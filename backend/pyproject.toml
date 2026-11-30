@@ -1,0 +1,48 @@
+[project]
+name = "acme-collections-backend"
+version = "0.1.0"
+description = "AcmeCorp collections agent and bank reconciliation API"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    "email-validator>=2.2",
+    "pymongo>=4.10",
+    "python-multipart>=0.0.9",
+    "httpx>=0.27",
+    "imap-tools>=1.7",
+    "rapidfuzz>=3.9,<4",
+    "scikit-learn>=1.5,<2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "mypy>=1.11",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app", "scripts"]
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "imap_tools.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
