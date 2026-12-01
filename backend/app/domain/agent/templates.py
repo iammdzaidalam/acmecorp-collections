@@ -12,6 +12,10 @@ from app.domain.money import ZERO, format_money
 
 STOCK_OPENING = "Thank you for your email."
 _UNSAFE_OPENING_RE = re.compile(r"\d|[₹$€£@]|\b(?:Rs|INR|USD|EUR|GBP|INV)\b|https?:|www\.", re.I)
+# The answer follows in the same email, so an opening that promises it "shortly" contradicts it.
+_LATER_RE = re.compile(
+    r"\b(?:will|we'll|shall|shortly|soon|get back|follow up|in due course)\b", re.I
+)
 _TITLES = {"dr", "mr", "mrs", "ms", "prof"}
 _COUNT_WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 # Rails offered per currency, in the brief's wording; anything else falls back to SWIFT.
@@ -26,6 +30,7 @@ def is_safe_opening(opening: str) -> bool:
         and "\n" not in text
         and not _UNSAFE_OPENING_RE.search(text)
         and not COMMITMENT_RE.search(text)
+        and not _LATER_RE.search(text)
     )
 
 
@@ -66,10 +71,17 @@ def _balance_block(ctx: AgentContext) -> str:
     ]
     count = _COUNT_WORDS[len(items)] if len(items) < len(_COUNT_WORDS) else str(len(items))
     noun = "invoice is" if len(items) == 1 else "invoices are"
-    return (
+    text = (
         f"{as_of} {count} {noun} outstanding: {_join(items)}. "
         f"The total is {_total(invoices, ctx.currency)}."
     )
+    if ctx.claimed:
+        told = _join(sorted(ctx.claimed))
+        text += (
+            f" You told us that you have paid {told}. It stays on this list until the payment "
+            "appears in our bank statement."
+        )
+    return text
 
 
 def _payment_block(ctx: AgentContext) -> str:

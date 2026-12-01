@@ -180,6 +180,7 @@ def test_greeting_keeps_a_title(ctx_for: dict[str, AgentContext]) -> None:
         "We can waive the fee.",
         "Thanks.\nP.S. see www.evil.example",
         "Pay in USD instead.",
+        "We will provide the requested details shortly.",
         "x" * 301,
     ],
 )

@@ -420,11 +420,18 @@ async def process_inbound(db: Database, settings: Settings, email: imap.Incoming
 
     organization = await organization_service.get_organization(db, settings)
     customers = await customers_repo.list_all(db)
+    claimed = [
+        number
+        for claim in await claims_repo.list_all(db)
+        if claim.customer_id == customer.customer_id
+        for number in claim.invoice_numbers
+    ]
     ctx = build_context(
         organization,
         customer,
         await invoices_repo.list_all(db, customer.customer_id),
         settings.today(),
+        claimed,
     )
     if mismatch:
         await _add_review_item(

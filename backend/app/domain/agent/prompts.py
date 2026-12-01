@@ -36,7 +36,8 @@ Fields:
 - mentions_other_company: true if any company other than the sender's own is asked about.
 - opening: one or two plain sentences that acknowledge the email, written to the customer, \
 without a salutation. It must contain no amounts, numbers, dates, invoice numbers, bank details, \
-promises or agreement to anything. The facts are added by code afterwards.
+promises or agreement to anything. Do not say that details will follow or that someone will \
+reply later: the answer comes straight after your sentence. The facts are added by code afterwards.
 """
 
 _DELIMITER_RE = re.compile(r"<\s*/?\s*customer_email[^>]*>", re.IGNORECASE)

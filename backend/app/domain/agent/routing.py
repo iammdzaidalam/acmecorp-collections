@@ -91,9 +91,8 @@ def decide(
         if reason in intents:
             return Decision(False, reason, f"Classified as {reason.replace('_', ' ')}.")
 
-    if classification.mentions_other_company or "other_company_query" in intents:
-        return Decision(False, "other_company", "The email asks about another company.")
-
+    # Checked before "other company": a wrong invoice number is the more exact thing to tell
+    # the reviewer, and a model may flag it as another company's.
     mentioned = {*classification.mentioned_invoice_numbers, *extract_invoice_numbers(body_text)}
     foreign = sorted(mentioned - ctx.invoice_numbers)
     if foreign:
@@ -102,6 +101,9 @@ def decide(
             "foreign_invoice",
             f"{', '.join(foreign)} is not an open invoice of {ctx.customer.name}.",
         )
+
+    if classification.mentions_other_company or "other_company_query" in intents:
+        return Decision(False, "other_company", "The email asks about another company.")
 
     if classification.confidence < CONFIDENCE_THRESHOLD:
         detail = f"Classifier confidence {classification.confidence:.2f} is below 0.75."

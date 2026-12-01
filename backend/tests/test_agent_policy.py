@@ -1,6 +1,7 @@
 """PRD response policy P1-P10, end to end through the pure pipeline:
 classify_by_rules -> decide -> render_reply -> validate_draft."""
 
+import dataclasses
 from datetime import date
 
 import pytest
@@ -244,3 +245,27 @@ def test_p9_bounces_and_auto_replies_are_recognised() -> None:
     assert (
         classify_mail({"Auto-Submitted": "auto-replied"}, "postmaster@y.co", "", plain) == "bounce"
     )
+
+
+def test_unknown_invoice_is_labelled_as_such_even_if_flagged_as_another_company(
+    ctx_for: dict[str, AgentContext],
+) -> None:
+    body = "Can you send me a copy of INV-9999 please?"
+    flagged = classify_by_rules("", body, TODAY).model_copy(
+        update={"intents": ["balance_query", "other_company_query"]}
+    )
+    decision = decide(flagged, body, ctx_for["C002"], 0)
+    assert (decision.auto_reply, decision.reason) == (False, "foreign_invoice")
+    assert "INV-9999" in decision.reason_detail
+
+
+def test_balance_answer_mentions_an_open_payment_claim(ctx_for: dict[str, AgentContext]) -> None:
+    plain = ctx_for["C002"]
+    ctx = dataclasses.replace(plain, claimed=frozenset({"INV-1005"}))
+    body = "What is our outstanding balance?"
+    reply = render_reply(ctx, classify_by_rules("", body, TODAY), "")
+    assert "You told us that you have paid INV-1005." in reply
+    assert "INV-1005 for ₹59,000.00" in reply  # still listed, still in the total
+    assert "The total is ₹1,18,000.00." in reply
+    assert validate_draft(reply, ctx) == []
+    assert "You told us" not in render_reply(plain, classify_by_rules("", body, TODAY), "")

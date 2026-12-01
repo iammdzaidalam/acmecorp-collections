@@ -15,6 +15,7 @@ class AgentContext:
     customer: Customer
     open_invoices: tuple[Invoice, ...]  # this customer's, sent with a balance, by due date
     today: date
+    claimed: frozenset[str] = frozenset()  # open invoices the customer has said they paid
 
     @property
     def currency(self) -> str:
@@ -37,9 +38,14 @@ class AgentContext:
 
 
 def build_context(
-    organization: Organization, customer: Customer, all_invoices: Iterable[Invoice], today: date
+    organization: Organization,
+    customer: Customer,
+    all_invoices: Iterable[Invoice],
+    today: date,
+    claimed: Iterable[str] = (),
 ) -> AgentContext:
     """Tenant isolation lives here: only this customer's open invoices survive the filter."""
     mine = [i for i in all_invoices if i.customer_id == customer.customer_id and i.is_open]
     mine.sort(key=lambda i: (i.due_date, i.invoice_number))
-    return AgentContext(organization, customer, tuple(mine), today)
+    numbers = {i.invoice_number for i in mine}
+    return AgentContext(organization, customer, tuple(mine), today, frozenset(claimed) & numbers)
