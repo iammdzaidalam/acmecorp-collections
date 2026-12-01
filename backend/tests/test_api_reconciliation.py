@@ -185,3 +185,18 @@ def test_reupload_does_not_apply_twice(client: TestClient, statement_id: str) ->
     other = [{"invoice_number": "INV-1005", "amount": "1.00", "shortfall_action": "leave_open"}]
     assert approve(client, rows(client, statement_id)[1], other).status_code == 409
     assert invoice(client, "INV-1005")["balance_due"] == "59000.00"
+
+
+def test_rows_that_cannot_be_receipts_are_kept_and_explained(client: TestClient) -> None:
+    content = (
+        b"Txn_Date,Narration,Reference,Credit,Debit,Currency,Balance\n"
+        b"2026-09-01,OPENING BALANCE,,,,INR,100.00\n"
+        b"2026-09-03,SWIFT CR GULF TRADING,N2,500.00,,AED,600.00\n"
+        b"2026-10-15,NEFT CR-BRIGHTLINE LOGISTICS PVT LTD INV-1002,N3,236000.00,,inr,236600.00\n"
+    )
+    response = upload(client, content)
+    assert response.status_code == 200, response.text
+    opening, foreign, receipt = response.json()["rows"]
+    assert (opening["state"], opening["reason"]) == ("ignored", "No amount on this line")
+    assert (foreign["state"], foreign["reason"]) == ("ignored", "AcmeCorp does not bill in AED")
+    assert (receipt["state"], receipt["currency"]) == ("pending", "INR")

@@ -9,7 +9,11 @@ from decimal import Decimal
 from app.core.errors import ConflictError, NotFoundError, RuleViolation
 from app.domain.dates import utc_now
 from app.domain.matching import match_statement
-from app.domain.matching.statement_csv import StatementFormatError, parse_statement_csv
+from app.domain.matching.statement_csv import (
+    CURRENCIES,
+    StatementFormatError,
+    parse_statement_csv,
+)
 from app.domain.matching.types import RowResult, StatementLine
 from app.domain.models import Customer, Invoice
 from app.domain.money import ZERO, to_money
@@ -120,6 +124,10 @@ async def upload_statement(db: Database, filename: str, content: bytes) -> State
         state, kind, reason = "pending", "none", ""
         if line.direction == "debit":
             state, kind, reason = "ignored", "debit", "Money out: not a receipt"
+        elif line.amount == ZERO:
+            state, reason = "ignored", "No amount on this line"
+        elif line.currency not in CURRENCIES:
+            state, reason = "ignored", f"AcmeCorp does not bill in {line.currency}"
         elif fingerprint in already_applied:
             state, kind = "ignored", "duplicate"
             reason = "Already applied from an earlier upload of this statement"

@@ -1,4 +1,8 @@
-"""Strict parser for the bank statement CSV. Anything unexpected is an error, never a guess."""
+"""Parser for the bank statement CSV.
+
+The file is rejected only when it cannot be read as a statement: wrong columns, a date or an
+amount that does not parse. A row that parses but cannot be a receipt (no amount, a currency
+AcmeCorp does not bill in) is kept, so the reviewer sees it with a reason."""
 
 import csv
 import io
@@ -13,6 +17,7 @@ CURRENCIES = frozenset({"INR", "USD", "EUR", "GBP"})
 MAX_ROWS = 2000
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _AMOUNT = re.compile(r"\d[\d,]*(\.\d{1,2})?")
+_CURRENCY = re.compile(r"[A-Z]{3}")
 
 
 class StatementFormatError(ValueError):
@@ -24,10 +29,7 @@ def _amount(text: str, column: str, row: int) -> Decimal | None:
         return None
     if not _AMOUNT.fullmatch(text):
         raise StatementFormatError(f"Row {row}: {column} '{text}' is not an amount")
-    value = Decimal(text.replace(",", ""))
-    if value <= 0:
-        raise StatementFormatError(f"Row {row}: {column} must be greater than zero")
-    return value
+    return Decimal(text.replace(",", "")) or None  # 0.00 means the column is not used
 
 
 def parse_statement_csv(content: bytes) -> list[StatementLine]:
@@ -37,8 +39,10 @@ def parse_statement_csv(content: bytes) -> list[StatementLine]:
         raise StatementFormatError("The file is not UTF-8 text") from exc
     rows = [[cell.strip() for cell in row] for row in csv.reader(io.StringIO(text, newline=""))]
     rows = [row for row in rows if any(row)]
-    if not rows or rows[0] != HEADER:
-        raise StatementFormatError(f"The header row must be exactly: {','.join(HEADER)}")
+    header = [cell.lower() for cell in rows[0]] if rows else []
+    if any(header.count(name) != 1 for name in HEADER):
+        raise StatementFormatError(f"The header row must have the columns: {','.join(HEADER)}")
+    at = [header.index(name) for name in HEADER]  # other columns, such as a balance, are ignored
     if len(rows) == 1:
         raise StatementFormatError("The statement has no rows")
     if len(rows) - 1 > MAX_ROWS:
@@ -46,9 +50,10 @@ def parse_statement_csv(content: bytes) -> list[StatementLine]:
 
     lines: list[StatementLine] = []
     for n, row in enumerate(rows[1:], start=1):
-        if len(row) != len(HEADER):
-            raise StatementFormatError(f"Row {n}: expected {len(HEADER)} columns, got {len(row)}")
-        txn_date, narration, reference, credit_text, debit_text, currency = row
+        if len(row) != len(header):
+            raise StatementFormatError(f"Row {n}: expected {len(header)} columns, got {len(row)}")
+        txn_date, narration, reference, credit_text, debit_text, currency = (row[i] for i in at)
+        currency = currency.upper()
         try:
             if not _DATE.fullmatch(txn_date):
                 raise ValueError
@@ -59,16 +64,15 @@ def parse_statement_csv(content: bytes) -> list[StatementLine]:
             ) from None
         if not narration:
             raise StatementFormatError(f"Row {n}: narration is empty")
-        if currency not in CURRENCIES:
-            raise StatementFormatError(
-                f"Row {n}: currency '{currency}' is not one of {', '.join(sorted(CURRENCIES))}"
-            )
+        if not _CURRENCY.fullmatch(currency):
+            raise StatementFormatError(f"Row {n}: currency '{currency}' is not a currency code")
         credit = _amount(credit_text, "credit", n)
         debit = _amount(debit_text, "debit", n)
-        if (credit is None) == (debit is None):
-            raise StatementFormatError(f"Row {n}: exactly one of credit and debit must be set")
-        if credit is not None:
-            lines.append(StatementLine(n, when, narration, reference, credit, "credit", currency))
-        elif debit is not None:
+        if credit is not None and debit is not None:
+            raise StatementFormatError(f"Row {n}: credit and debit are both set")
+        if debit is not None:
             lines.append(StatementLine(n, when, narration, reference, debit, "debit", currency))
+        else:  # a line with no amount (an opening balance) is kept with amount zero
+            amount = credit or Decimal(0)
+            lines.append(StatementLine(n, when, narration, reference, amount, "credit", currency))
     return lines

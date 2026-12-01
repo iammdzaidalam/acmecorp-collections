@@ -40,12 +40,10 @@ def test_tolerates_bom_whitespace_and_thousands_commas() -> None:
     [
         ("30/09/2026,X,R,10,,INR\n", "Row 1"),
         ("2026-09-30,X,R,10,,INR\n2026-13-01,X,R,10,,INR\n", "Row 2"),
-        ("2026-09-30,X,R,,,INR\n", "exactly one"),
-        ("2026-09-30,X,R,10,10,INR\n", "exactly one"),
+        ("2026-09-30,X,R,10,10,INR\n", "both set"),
         ("2026-09-30,X,R,-10,,INR\n", "Row 1"),
-        ("2026-09-30,X,R,0,,INR\n", "Row 1"),
         ("2026-09-30,X,R,ten,,INR\n", "Row 1"),
-        ("2026-09-30,X,R,10,,JPY\n", "currency"),
+        ("2026-09-30,X,R,10,,rupees\n", "currency"),
         ("2026-09-30,X,R,10,,INR,extra\n", "Row 1"),
         ("2026-09-30,,R,10,,INR\n", "narration"),
         ("", "no rows"),
@@ -65,3 +63,28 @@ def test_rejects_wrong_header_non_utf8_and_too_many_rows() -> None:
     assert len(parse_statement_csv((HEADER + row * 2000).encode())) == 2000
     with pytest.raises(StatementFormatError, match="2000"):
         parse_statement_csv((HEADER + row * 2001).encode())
+
+
+def test_reads_any_header_case_column_order_and_extra_columns() -> None:
+    content = (
+        b"Txn_Date,Narration,Balance,Currency,Reference,Debit,Credit\n"
+        b"2026-09-30,NEFT CR-X,5000.00,inr,N1,,10\n"
+    )
+    (line,) = parse_statement_csv(content)
+    assert (line.narration, line.reference, line.currency) == ("NEFT CR-X", "N1", "INR")
+    assert (line.amount, line.direction) == (Decimal("10"), "credit")
+    with pytest.raises(StatementFormatError, match="header"):
+        parse_statement_csv(b"txn_date,narration,reference,credit,currency\n2026-09-30,X,R,1,INR\n")
+
+
+def test_keeps_rows_that_cannot_be_receipts() -> None:
+    body = (
+        "2026-09-01,OPENING BALANCE,,,,INR\n"
+        "2026-09-02,NEFT CR-X,N1,0,,INR\n"
+        "2026-09-03,SWIFT CR GULF TRADING,N2,500.00,,AED\n"
+        "2026-09-04,NEFT CR-Y,N3,10,,INR\n"
+    )
+    lines = parse_statement_csv((HEADER + body).encode())
+    assert [line.line_no for line in lines] == [1, 2, 3, 4]
+    assert [line.amount for line in lines[:2]] == [Decimal(0), Decimal(0)]
+    assert lines[2].currency == "AED" and lines[3].amount == Decimal("10")
