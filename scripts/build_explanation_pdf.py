@@ -190,8 +190,9 @@ story = [
       "tests run against a real MongoDB. mypy strict, ruff, strict TypeScript and oxlint are clean."),
 
     Paragraph("7. What is not done", h2),
-    p("At the time of writing the Gmail and LLM calls have been exercised with captured mail and "
-      "the rule-based classifier, not yet with live accounts. Scheduled reminders, attachments, "
+    p("The Gemini and Groq classifiers were run live on ten sample emails and routed all of them "
+      "as intended. The Gmail send and read path has only been exercised with captured mail, "
+      "not yet with live accounts. Scheduled reminders, attachments, "
       "HTML-only mail, currency conversion, overpayments as credit, undoing an approval and "
       "multi-user roles are not built. The README lists these and the other known limits. I used "
       "Claude Code as a pair programmer throughout; the design decisions, and the reasons for "

@@ -227,7 +227,8 @@ The full list with reasons is in [docs/DECISIONS.md](docs/DECISIONS.md). The mai
 
 **Not verified at the time of writing**
 
-- The Gmail path (SMTP send, IMAP read, threading in a real inbox) and the Gemini and Groq calls have only been run against captured mail and the rule-based classifier in tests. The request shapes follow the providers' documentation.
+- The Gmail path (SMTP send, IMAP read, threading in a real inbox) has only been run against captured mail in tests.
+- The Gemini and Groq classifiers were run live on ten sample emails (balance, promise, paid claim, dispute, extension, legal threat, another company, prompt injection, far-off promise, thanks). Both routed all ten as intended. They have not been run through a real inbox.
 
 **Not built**
 
