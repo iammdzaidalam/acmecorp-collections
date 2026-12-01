@@ -383,3 +383,19 @@ def test_edited_draft_cannot_name_another_customer_informally(client: TestClient
     response = client.post(f"{API}/needs-attention/{item['id']}/send", json={"draft_text": draft})
     assert response.status_code == 422
     assert any("Brightline Logistics" in e for e in response.json()["validation_errors"])
+
+
+def test_reply_keeps_the_customers_subject(
+    client: TestClient, settings: Settings, outbox: list[smtp.OutgoingEmail]
+) -> None:
+    # A new email from the customer: the reply must thread under it in Gmail.
+    assert receive(client, settings, "What do we owe?", subject="Account balance query") == (
+        "auto_replied"
+    )
+    assert outbox[-1].subject == "Re: Account balance query"
+    assert outbox[-1].in_reply_to is not None
+
+    # A reply on a thread we started keeps the token it already has.
+    subject = "Re: Payment reminder: 2 overdue invoices [AC-MM8T5V]"
+    assert receive(client, settings, "How do we pay?", subject=subject) == "auto_replied"
+    assert outbox[-1].subject == subject

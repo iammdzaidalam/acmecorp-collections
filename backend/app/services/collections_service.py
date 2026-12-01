@@ -108,9 +108,11 @@ async def _send_in_conversation(
         raise RuleViolation(blocked)
     conversation_id = str(conversation["_id"])
     earlier = [m["message_id"] for m in await repo.list_messages(db, conversation_id)]
+    if kind == "reminder":  # a thread we start carries the token; a reply keeps the subject as is
+        subject = mail_filter.subject_with_token(subject, conversation["thread_token"])
     email = smtp.OutgoingEmail(
         to_addr=to_addr,
-        subject=mail_filter.subject_with_token(subject, conversation["thread_token"]),
+        subject=subject,
         body=body,
         in_reply_to=earlier[-1] if earlier else None,
         references=tuple(earlier[-10:]),
@@ -537,8 +539,9 @@ async def process_inbound(db: Database, settings: Settings, email: imap.Incoming
 
 
 def _reply_subject(subject: str) -> str:
-    bare = mail_filter.THREAD_TOKEN_RE.sub("", subject).strip()
-    return bare if bare.lower().startswith("re:") else f"Re: {bare}"
+    """The customer's subject, unchanged. Gmail splits the thread if a reply's subject differs."""
+    subject = subject.strip()
+    return subject if subject.lower().startswith("re:") else f"Re: {subject}"
 
 
 def _with_extracted_details(classification: Classification, text: str) -> Classification:

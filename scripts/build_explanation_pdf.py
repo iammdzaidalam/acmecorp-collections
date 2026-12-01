@@ -180,7 +180,7 @@ story = [
     ]),
 
     Paragraph("6. How it was tested", h2),
-    p("211 back-end tests. The 14 sample rows were written as expected results before the matcher "
+    p("212 back-end tests. The 14 sample rows were written as expected results before the matcher "
       "existed. A generator then builds 1,256 statement lines from every open invoice with varied "
       "payer spellings, reference forms and amounts, plus traps (decoy payers, exact amounts from "
       "strangers, wrong currency, payments dated before the invoice). On that set there are no "
