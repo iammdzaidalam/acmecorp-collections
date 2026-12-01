@@ -279,7 +279,7 @@ A row with the same fingerprint (date, narration, reference, amount, currency) a
 | Open API | Login exchanges the admin password for an HMAC-signed token valid for 12 hours. Constant-time comparison. Every route except health and login requires it. |
 | Unsafe input | Pydantic models with `extra="forbid"`; path parameters constrained by regex (`^INV-\d{4}$`, `^C\d{3}$`, 24-hex ids). |
 | Mongo operator injection | Request bodies never reach a query. Repositories take typed scalars only. |
-| Malicious upload | 1 MB cap, exact six-column header, strict date and decimal parsing, 2,000-row cap, UTF-8 only. The file is parsed, never executed or stored on disk. |
+| Malicious upload | 1 MB cap, the six named columns required (any case or order, other columns ignored), strict date and decimal parsing, 2,000-row cap, UTF-8 only. The file is parsed, never executed or stored on disk. |
 | Cross-origin calls | CORS allow-list from `CORS_ORIGINS`. |
 | Abuse and cost | Rate limits on login, inbox check, reminder send, reset and upload. One LLM call per inbound email. |
 | One customer seeing another's data | The context builder loads one customer by id; the validator rejects any other customer's name, email or invoice number; unknown senders get no reply; sender and thread must agree. |
