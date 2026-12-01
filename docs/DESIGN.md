@@ -224,7 +224,7 @@ The matcher is `app/domain/matching`, pure and deterministic. It is never given 
    | Payer score ≥ 90 / 75–89 / 60–74 / 34–59 / below 34 | +6 / +4 / +1.5 / −2 / −4 |
    | A customer's "we paid" email quotes this row's reference, or names this invoice | +3 |
 
-8. **Convert to a score.** `score = 99 × σ((points − 6) / 2.5)`, then caps: 55 when a different hypothesis is within 1.5 points, 75 for a partial payment, 88 for a combination.
+8. **Convert to a score.** `score = 99 × σ((points − 6) / 2.5)`, then caps: 55 when a different hypothesis is within 1.5 points, 75 for a partial payment, 75 for an amount slightly above the balance, 75 when the invoice is named but a word of the payer contradicts the customer, 88 for a combination.
 9. **Abstain.** No suggestion when the score is below 50, or when the payer is not recognised and no invoice or PO number was found. A payer that shares a customer's first word but has a word that contradicts the name (KESTREL LOGISTICS for Kestrel Foods) counts as not recognised here. In both cases the reason names every invoice with that exact amount so the reviewer can pick one by hand. An unmatched line with the same date, reference and amount as a matched line is called a duplicate of it.
 10. **Resolve across rows.** Take rows by descending score and accept each suggestion against the invoices' remaining balances. A row whose invoice has been used up is re-scored against what is left. Equal candidates go oldest due date first, with the alternative named in the reason.
 11. **Write the reason** from the evidence list, in one line.

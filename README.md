@@ -203,7 +203,7 @@ MongoDB must be running (`make up`). The API tests use a separate database, `acm
 
 | Command | What it runs |
 |---|---|
-| `make test` | `cd backend && uv run pytest -q` (230 tests: domain units, agent policy, the 14 golden sample rows, generated statements, API tests), then `cd frontend && npm test` (vitest, money and date formatting) |
+| `make test` | `cd backend && uv run pytest -q` (231 tests: domain units, agent policy, the 14 golden sample rows, generated statements, API tests), then `cd frontend && npm test` (vitest, money and date formatting) |
 | `make lint` | `cd backend && uv run ruff check . && uv run mypy` (strict), then `cd frontend && npm run lint && npm run build` (oxlint, strict `tsc`, production build) |
 
 ## Key decisions
