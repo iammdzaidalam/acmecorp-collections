@@ -21,7 +21,7 @@ from app.domain.agent.routing import REASON_LABELS, decide
 from app.domain.agent.validator import validate_draft
 from app.domain.dates import utc_now
 from app.domain.matching.types import PaymentClaim
-from app.domain.models import Customer, Invoice, Organization
+from app.domain.models import PLACEHOLDER_EMAIL_DOMAIN, Customer, Invoice, Organization
 from app.integrations import llm
 from app.integrations.email import imap, smtp
 from app.repositories import audit
@@ -54,9 +54,6 @@ EXCERPT_CHARS = 280
 HOLD_REMINDER_REASONS = ("dispute", "legal_threat")
 SERVICE_REASON_LABELS = {**REASON_LABELS, "send_failed": "Reply could not be sent"}
 
-# A promise further out than this is an extension request in practice, so a person decides.
-MAX_PROMISE_DAYS = 30
-
 _inbox_lock = asyncio.Lock()
 # shortcut: in-process lock, claim invoices in the database if there is ever a second worker.
 _reminder_lock = asyncio.Lock()
@@ -78,7 +75,7 @@ def _may_email(settings: Settings, address: str) -> str | None:
     """None if this address may be emailed, otherwise the reason it may not."""
     if not settings.mail_configured:
         return "Email is not configured (set the SMTP and IMAP values in .env)"
-    if address.endswith("@example.com"):
+    if address.endswith("@" + PLACEHOLDER_EMAIL_DOMAIN):
         return "Placeholder address: set a real inbox for this customer first"
     allowlist = settings.csv(settings.outbound_allowlist)
     if allowlist and address.lower() not in allowlist:
@@ -456,9 +453,8 @@ async def process_inbound(db: Database, settings: Settings, email: imap.Incoming
         return "needs_attention"
 
     classification = _with_extracted_details(classification, text)
-    await db.messages.update_one(
-        {"message_id": email.message_id},
-        {"$set": {"intent": ", ".join(classification.intents), "classified_by": provider}},
+    await repo.set_message_classification(
+        db, email.message_id, ", ".join(classification.intents), provider
     )
     if "paid_claim" in classification.intents:
         await _record_claim(db, ctx, classification, conversation_id, text, email)
@@ -475,21 +471,6 @@ async def process_inbound(db: Database, settings: Settings, email: imap.Incoming
             decision.reason,
             decision.reason_detail,
             templates.render_holding_draft(ctx, decision.reason),
-        )
-        return "needs_attention"
-
-    promised = classification.promised_date if "promise_to_pay" in classification.intents else None
-    latest = settings.today() + timedelta(days=MAX_PROMISE_DAYS)
-    if promised and not settings.today() <= promised <= latest:
-        await _add_review_item(
-            db,
-            conversation_id,
-            customer.customer_id,
-            inbound_id,
-            "promise_out_of_range",
-            f"The customer gave {promised.isoformat()} as a payment date, which is in the past "
-            f"or more than {MAX_PROMISE_DAYS} days away. Reminders were not paused.",
-            templates.render_holding_draft(ctx, "promise_out_of_range"),
         )
         return "needs_attention"
 
@@ -745,7 +726,8 @@ async def _review_out(db: Database, doc: Doc, names: dict[str, str]) -> ReviewIt
 
 async def list_review_items(db: Database, status: str | None) -> list[ReviewItemOut]:
     names = {c.customer_id: c.name for c in await customers_repo.list_all(db)}
-    return [await _review_out(db, doc, names) for doc in await repo.list_review_items(db, status)]
+    docs = await repo.list_review_items(db, status)
+    return list(await asyncio.gather(*(_review_out(db, doc, names) for doc in docs)))
 
 
 async def _require_open_item(db: Database, item_id: str) -> Doc:
@@ -844,9 +826,7 @@ async def send_item(
             "human_reply",
         )
     except (RuleViolation, ServiceUnavailable):
-        await db.review_items.update_one(
-            {"_id": item["_id"]}, {"$set": {"status": "open"}, "$unset": {"closed_at": ""}}
-        )
+        await repo.reopen_review_item(db, item_id)
         raise
     await audit.record(
         db,

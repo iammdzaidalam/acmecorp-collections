@@ -104,7 +104,6 @@ def test_p2_paid_claim_is_acknowledged_never_confirmed(ctx_for: dict[str, AgentC
     [
         ("We'll pay on 15 Dec", date(2026, 12, 15)),
         ("We will pay by 5 December 2026.", date(2026, 12, 5)),
-        ("Payment will be made on 10 Jan", date(2027, 1, 10)),  # next occurrence after today
     ],
 )
 def test_p3_promise_is_noted_without_agreeing(
@@ -117,6 +116,14 @@ def test_p3_promise_is_noted_without_agreeing(
     assert decision.auto_reply
     assert f"plan to pay on {expected.day} {expected:%B %Y}" in reply
     assert "due dates on your invoices remain unchanged" in reply
+
+
+def test_p3_far_off_promise_goes_to_a_person(ctx_for: dict[str, AgentContext]) -> None:
+    body = "Payment will be made on 10 Jan"
+    classification = classify_by_rules("", body, TODAY)
+    assert classification.promised_date == date(2027, 1, 10)  # next occurrence after today
+    decision, _ = handle(ctx_for["C002"], body)
+    assert not decision.auto_reply and decision.reason == "promise_out_of_range"
 
 
 @pytest.mark.parametrize(

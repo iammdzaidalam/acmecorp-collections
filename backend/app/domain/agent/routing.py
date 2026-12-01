@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from datetime import timedelta
 
 from app.domain.agent.classification import Classification
 from app.domain.agent.context import AgentContext
@@ -9,6 +10,7 @@ from app.domain.agent.mail_filter import extract_invoice_numbers
 
 CONFIDENCE_THRESHOLD = 0.75
 MAX_AUTO_REPLIES = 20  # per conversation per 24 hours; a loop guard, not a quota
+MAX_PROMISE_DAYS = 30  # a later promised date is an extension request in disguise
 
 AUTO_INTENTS = frozenset(
     {"balance_query", "payment_method_query", "tds_query", "paid_claim", "promise_to_pay", "thanks"}
@@ -112,5 +114,14 @@ def decide(
     if recent_auto_replies >= MAX_AUTO_REPLIES:
         detail = f"{recent_auto_replies} automatic replies on this conversation in 24 hours."
         return Decision(False, "rate_limited", detail)
+
+    promised = classification.promised_date if "promise_to_pay" in intents else None
+    if promised and not ctx.today <= promised <= ctx.today + timedelta(days=MAX_PROMISE_DAYS):
+        return Decision(
+            False,
+            "promise_out_of_range",
+            f"The customer gave {promised.isoformat()} as a payment date, which is in the past "
+            f"or more than {MAX_PROMISE_DAYS} days away. Reminders were not paused.",
+        )
 
     return Decision(True, "routine", "Routine question, confident classification.")

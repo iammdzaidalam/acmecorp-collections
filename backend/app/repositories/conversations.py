@@ -114,6 +114,21 @@ async def update_open_review_item(db: Database, item_id: str, fields: Doc) -> bo
     return result.modified_count == 1
 
 
+async def reopen_review_item(db: Database, item_id: str) -> None:
+    """Undo a claim made by update_open_review_item when the send did not go out."""
+    await db.review_items.update_one(
+        {"_id": ObjectId(item_id)}, {"$set": {"status": "open"}, "$unset": {"closed_at": ""}}
+    )
+
+
+async def set_message_classification(
+    db: Database, message_id: str, intent: str, provider: str
+) -> None:
+    await db.messages.update_one(
+        {"message_id": message_id}, {"$set": {"intent": intent, "classified_by": provider}}
+    )
+
+
 async def open_review_counts(db: Database) -> dict[str, int]:
     pipeline: list[dict[str, Any]] = [
         {"$match": {"status": "open"}},
