@@ -190,13 +190,13 @@ story = [
       "tests run against a real MongoDB. mypy strict, ruff, strict TypeScript and oxlint are clean."),
 
     Paragraph("7. What is not done", h2),
-    p("The Gemini and Groq classifiers were run live on ten sample emails and routed all of them "
-      "as intended. The Gmail send and read path has only been exercised with captured mail, "
-      "not yet with live accounts. Scheduled reminders, attachments, "
+    p("The agent was tested live with two Gmail accounts: a balance question and a promise were "
+      "answered in the thread, a dispute and a prompt injection were held for a person. A reply "
+      "filed as spam led to reading the spam folder for known customers. Bounces were only "
+      "tested with captured mail. Scheduled reminders, attachments, "
       "HTML-only mail, currency conversion, overpayments as credit, undoing an approval and "
-      "multi-user roles are not built. The README lists these and the other known limits. I used "
-      "Claude Code as a pair programmer throughout; the design decisions, and the reasons for "
-      "them, are recorded in docs/DECISIONS.md."),
+      "multi-user roles are not built; the README lists every known limit. I used Claude Code "
+      "as a pair programmer. The decisions and their reasons are in docs/DECISIONS.md."),
 ]
 
 doc = SimpleDocTemplate("explanation.pdf", pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
