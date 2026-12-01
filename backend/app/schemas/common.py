@@ -4,7 +4,6 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 CustomerId = Annotated[str, StringConstraints(pattern=r"^C\d{3}$")]
 InvoiceNumber = Annotated[str, StringConstraints(pattern=r"^INV-\d{4}$")]
-ObjectIdStr = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
 
 
 class RequestModel(BaseModel):

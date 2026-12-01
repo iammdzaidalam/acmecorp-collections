@@ -27,7 +27,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await database.ensure_indexes(db)
     await seed_service.seed_if_empty(db, settings.data_dir)
     app.state.db = db
-    app.state.client = client
     polling = asyncio.create_task(poller.run(db, settings))
     yield
     polling.cancel()

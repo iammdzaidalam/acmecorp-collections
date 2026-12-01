@@ -28,12 +28,6 @@ import { toast } from '../lib/toast'
 
 const linkClass = 'font-medium text-teal-700 underline-offset-2 hover:underline'
 
-/** "llm_unavailable" → "Llm unavailable". Reasons are short codes from the API. */
-const humanize = (code: string) => {
-  const text = code.replaceAll('_', ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 // Reminders
 
 function ReminderCard({
@@ -258,7 +252,7 @@ function ReviewCard({ item }: { item: ReviewItem }) {
   return (
     <article className={cardClass}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-zinc-200 px-4 py-3">
-        <Badge tone="amber">{humanize(item.reason)}</Badge>
+        <Badge tone="amber">{item.reason}</Badge>
         <span className="font-semibold">{item.customer_name ?? 'Unknown sender'}</span>
         <span className="min-w-0 flex-1 text-zinc-600">{item.reason_detail}</span>
         <Link to={`/collections/conversations/${item.conversation_id}`} className={linkClass}>

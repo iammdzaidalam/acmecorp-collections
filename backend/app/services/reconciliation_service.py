@@ -179,8 +179,10 @@ async def get_statement(db: Database, statement_id: str) -> StatementOut:
 
 async def _get_row_out(db: Database, row_id: str) -> RowOut:
     doc = await _require_row(db, row_id)
+    if doc["state"] != "pending":
+        return _row_out(doc, None)
     live = await _live_results(db, await statements.list_rows(db, doc["statement_id"]))
-    return _row_out(doc, live.get(doc["line_no"]) if doc["state"] == "pending" else None)
+    return _row_out(doc, live.get(doc["line_no"]))
 
 
 async def _require_row(db: Database, row_id: str) -> Doc:
@@ -265,7 +267,7 @@ async def approve_row(db: Database, row_id: str, allocations: Sequence[Allocatio
                 raise RuleViolation(
                     f"Choose how to treat the shortfall on {invoice.invoice_number}."
                 )
-            tds = shortfall if allocation.shortfall_action == "close_tds" else Decimal("0.00")
+            tds = shortfall if allocation.shortfall_action == "close_tds" else ZERO
             if tds > 0:
                 _check_tds_write_off(invoice, customers[invoice.customer_id], tds)
             if not await invoices_repo.apply_payment(

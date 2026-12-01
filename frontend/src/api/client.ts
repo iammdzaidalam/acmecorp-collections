@@ -112,9 +112,6 @@ export const getOrganization = () => request<Organization>('GET', '/organization
 
 export const listCustomers = () => request<Customer[]>('GET', '/customers')
 
-export const getCustomer = (customerId: string) =>
-  request<Customer>('GET', `/customers/${id(customerId)}`)
-
 export const updateCustomerEmail = (customerId: string, contactEmail: string) =>
   request<Customer>('PATCH', `/customers/${id(customerId)}`, { contact_email: contactEmail })
 
@@ -126,9 +123,6 @@ export function listInvoices(filters: InvoiceFilters = {}) {
   const qs = query.toString()
   return request<Invoice[]>('GET', `/invoices${qs ? `?${qs}` : ''}`)
 }
-
-export const getInvoice = (invoiceNumber: string) =>
-  request<Invoice>('GET', `/invoices/${id(invoiceNumber)}`)
 
 // Part B
 

@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import cache
 
 
 def _words(text: str) -> frozenset[str]:
@@ -52,6 +53,7 @@ def clean_tokens(text: str) -> tuple[str, ...]:
     return tuple(w for w in words if len(w) > 1 and w not in LEGAL and w not in NOISE)
 
 
+@cache
 def _po_pattern(po_number: str) -> re.Pattern[str]:
     parts = re.findall(r"[A-Z]+|\d+", po_number.upper())
     return re.compile(r"(?<![A-Z0-9])" + r"[\s\-/]?".join(parts) + r"(?![A-Z0-9])")
