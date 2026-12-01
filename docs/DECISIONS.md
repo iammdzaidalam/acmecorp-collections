@@ -36,3 +36,4 @@ Where the brief was silent or could be read two ways, this is what was chosen an
 | D30 | A customer mentions one of their own paid or draft invoices | Needs attention, as an invoice not on the open account. | The agent only speaks about sent, unpaid invoices. |
 | D31 | INR payment rails | NEFT, RTGS and IMPS with the bank details; other currencies get the wire details. | Taken from the organization file. |
 | D32 | Front-end lint | oxlint, not eslint. | Faster, and no configuration to maintain for a project this size. |
+| D33 | Default Gemini model | `gemini-flash-lite-latest`. | The free tier of `gemini-flash-latest` allowed 5 requests before returning 429 in testing; Flash-Lite classified the same ten test emails correctly. `GEMINI_MODEL` overrides it. |

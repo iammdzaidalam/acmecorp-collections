@@ -35,7 +35,7 @@ class Settings(BaseSettings):
 
     llm_providers: str = "fake"
     gemini_api_key: SecretStr = SecretStr("")
-    gemini_model: str = "gemini-flash-latest"
+    gemini_model: str = "gemini-flash-lite-latest"
     groq_api_key: SecretStr = SecretStr("")
     groq_model: str = "openai/gpt-oss-20b"
 

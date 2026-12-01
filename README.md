@@ -111,7 +111,7 @@ The LLM only classifies inbound emails and writes a short opening sentence. Ever
 |---|---|
 | `LLM_PROVIDERS` | Order of providers: any of `gemini`, `groq`, `fake` |
 | `GEMINI_API_KEY` | A key from Google AI Studio: https://aistudio.google.com/apikey |
-| `GEMINI_MODEL` | Default `gemini-flash-latest` |
+| `GEMINI_MODEL` | Default `gemini-flash-lite-latest` |
 | `GROQ_API_KEY` | Optional. A key from https://console.groq.com/keys |
 | `GROQ_MODEL` | Default `openai/gpt-oss-20b` |
 
