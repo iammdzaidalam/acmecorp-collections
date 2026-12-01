@@ -5,6 +5,7 @@ line matched on its own. The bar: no wrong match in the strong band, ever. Accur
 are printed (run with -s) and held above a floor.
 """
 
+import dataclasses
 import random
 import re
 from datetime import date, timedelta
@@ -147,11 +148,32 @@ NO_SUGGESTION = [
     _trap("NEFT CR-BANK CHGS REVERSAL", "9200", "2026-10-28", "EUR"),
 ]
 
-AT_MOST_WEAK = [
-    # shares the distinctive first word: a different company, or a sloppy narration? Ambiguous,
-    # so it may be offered for review but never as a likely or strong match.
+# Shares a customer's first word, but another word contradicts the name: a different company.
+# The amount equals one of that customer's invoices in every case.
+LOOK_ALIKES = [
     _trap("NEFT CR-KESTREL TRAVELS", "59000", "2026-09-10"),
     _trap("NEFT CR-KESTREL TRAVELS", "59000", "2026-10-28"),
+    _trap("IMPS/KESTREL LOGISTICS LLP", "59000", "2026-11-15"),
+    _trap("NEFT CR-BRIGHT LINE TRAVELS", "94400", "2026-11-15"),
+    _trap("NEFT CR-QUILLON BUILDERS", "177000", "2026-11-15"),
+    _trap("NEFT CR-REDWOOD FURNITURE", "35400", "2026-11-15"),
+    _trap("NEFT CR-SAFFRON HOTELS PVT LTD", "41300", "2026-11-15"),
+]
+
+# The same customers written short, misspelt or with a town added: still recognised.
+SHORT_FORMS = [
+    (_trap("NEFT CR-SAFFRON PEAK HOSP", "41300", "2026-11-15"), "INV-1011"),
+    (_trap("NEFT CR-SAFRON PEAK HOSPITALITY", "41300", "2026-11-15"), "INV-1011"),
+    (_trap("RTGS CR-QUILLON TECH PVT LTD", "177000", "2026-11-15"), "INV-1008"),
+    (_trap("UPI/ORBIS PKG", "472000", "2026-11-15"), "INV-1013"),
+    (_trap("NEFT CR-REDWOOD CLINIC", "35400", "2026-11-15"), "INV-1018"),
+    (_trap("NEFT CR-BRIGHT LINE LOGISTICS", "94400", "2026-11-15"), "INV-1003"),
+    (_trap("NEFT CR-BRIGHTLINE LOGISTICS KOCHI", "94400", "2026-11-15"), "INV-1003"),
+    # a look-alike name that quotes the invoice number is matched on the number
+    (_trap("NEFT CR-KESTREL LOGISTICS INV-1005", "59000", "2026-11-15"), "INV-1005"),
+]
+
+AT_MOST_WEAK = [
     # amounts of paid invoices and drafts from the right payer: at best a weak part payment
     _trap("NEFT CR-BRIGHTLINE LOGISTICS PVT LTD", "118000", "2026-10-01"),
     _trap("RTGS CR-QUILLON TECH PVT LTD", "206500", "2026-10-30"),
@@ -177,6 +199,48 @@ def test_trap_gets_no_suggestion(
 ) -> None:
     (row,) = match_statement([line], invoices, customers)
     assert row.suggestion is None, row.reason
+
+
+@pytest.mark.parametrize("line", LOOK_ALIKES, ids=lambda t: f"{t.narration} {t.amount}")
+def test_look_alike_payer_gets_no_suggestion_but_names_the_candidate(
+    line: StatementLine, invoices: list[Invoice], customers: list[Customer]
+) -> None:
+    (row,) = match_statement([line], invoices, customers)
+    assert row.suggestion is None, row.reason
+    assert "is not the same name as" in row.reason
+    assert "by exact amount" in row.reason
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"), SHORT_FORMS, ids=lambda t: getattr(t, "narration", t)
+)
+def test_short_form_of_a_customer_name_still_matches(
+    line: StatementLine, expected: str, invoices: list[Invoice], customers: list[Customer]
+) -> None:
+    (row,) = match_statement([line], invoices, customers)
+    assert row.suggestion is not None, row.reason
+    assert [a.invoice_number for a in row.suggestion.allocations] == [expected]
+
+
+def test_unmatched_reasons_say_what_happened(
+    invoices: list[Invoice], customers: list[Customer]
+) -> None:
+    first = _trap("NEFT CR-BRIGHTLINE LOGISTICS PVT LTD INV-1002", "236000", "2026-11-15")
+    first = dataclasses.replace(first, line_no=1, reference="N306260001101")
+    twin = dataclasses.replace(first, line_no=2)
+    other = dataclasses.replace(
+        _trap("NEFT CR-ORBIS PACKAGING LTD INV-1002", "236000", "2026-11-15"), line_no=3
+    )
+    rows = match_statement([first, twin, other], invoices, customers)
+    assert rows[0].suggestion is not None
+    assert rows[1].reason == "Duplicate of line 1 (same date, reference and amount)"
+    assert "INV-1002 is named but is already matched to another line" in rows[2].reason
+
+    # every invoice with that exact balance is named, not just the first
+    (row,) = match_statement([_trap("IMPS/K FOODS", "59000", "2026-11-15")], invoices, customers)
+    assert row.suggestion is None
+    for number in ("INV-1004", "INV-1005", "INV-1016"):
+        assert number in row.reason
 
 
 @pytest.mark.parametrize("line", AT_MOST_WEAK, ids=lambda t: f"{t.narration} {t.amount}")

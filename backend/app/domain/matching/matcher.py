@@ -20,6 +20,8 @@ from app.domain.matching.types import PaymentClaim, RowResult, StatementLine
 from app.domain.models import Customer, Invoice
 from app.domain.money import ZERO, format_money
 
+MAX_CANDIDATES_NAMED = 5
+
 
 def _facts(
     line: StatementLine, book: Book, index: PayerIndex, all_invoices: Sequence[Invoice]
@@ -64,7 +66,12 @@ def _unmatched_reason(facts: LineFacts, book: Book, remaining: dict[str, Decimal
     for number in narration.invoice_refs:
         inv = next((i for i in pool if i.invoice_number == number), None)
         if inv is None:
-            notes.append(f"{number} is named but is not an open invoice for this date and currency")
+            taken = any(i.invoice_number == number for i in candidates(line, book))
+            notes.append(
+                f"{number} is named but is already matched to another line of this statement"
+                if taken
+                else f"{number} is named but is not an open invoice for this date and currency"
+            )
         elif line.amount > remaining[number]:
             balance = format_money(remaining[number], line.currency)
             notes.append(f"{number} is named but {money} is more than its balance of {balance}")
@@ -73,7 +80,11 @@ def _unmatched_reason(facts: LineFacts, book: Book, remaining: dict[str, Decimal
         (cid for cid, payer in facts.payers.items() if payer.recognised),
         key=lambda cid: (-facts.payers[cid].score, cid),
     )
-    if recognised:
+    if recognised and facts.payers[recognised[0]].substituted:
+        name = display_name(book.customers[recognised[0]])
+        written = " ".join(narration.tokens).upper()
+        head = f"Payer {written} is not the same name as {name}, so no invoice is suggested"
+    elif recognised:
         customer = book.customers[recognised[0]]
         name = display_name(customer)
         theirs = [inv for inv in book.invoices if inv.customer_id == customer.customer_id]
@@ -97,15 +108,22 @@ def _unmatched_reason(facts: LineFacts, book: Book, remaining: dict[str, Decimal
             why = "the evidence is too weak to suggest an invoice"
         return "; ".join([f"Payer matches {name}, but {why}", *notes])
 
-    head = "Payer not recognised" if narration.tokens else "No payer name in the narration"
-    exact = [inv for inv in pool if remaining[inv.invoice_number] == line.amount][:3]
+    else:
+        head = "Payer not recognised" if narration.tokens else "No payer name in the narration"
+    exact = sorted(
+        (inv for inv in pool if remaining[inv.invoice_number] == line.amount),
+        key=lambda inv: inv.invoice_number,
+    )
     if exact:
         names = ", ".join(
             f"{inv.invoice_number} ({display_name(book.customers[inv.customer_id])})"
-            for inv in exact
+            for inv in exact[:MAX_CANDIDATES_NAMED]
             if inv.customer_id in book.customers
         )
-        notes.append(f"possible candidate by exact amount {money}: {names}")
+        more = len(exact) - MAX_CANDIDATES_NAMED
+        names += f" and {more} more" if more > 0 else ""
+        label = "candidate" if len(exact) == 1 else "candidates"
+        notes.append(f"possible {label} by exact amount {money}: {names}")
     return "; ".join([head, *notes])
 
 
@@ -179,7 +197,22 @@ def match_statement(
             if best.customer_id in facts[j].depends_on:
                 unmatched.discard(j)
                 push(j)
+
+    def content(i: int) -> tuple[object, ...]:
+        line = facts[i].line
+        return (line.txn_date, line.reference.strip().casefold(), line.amount, line.currency)
+
+    matched_by_content = {
+        content(i): facts[i].line.line_no
+        for i in sorted(facts, reverse=True)
+        if i not in unmatched and facts[i].line.reference.strip()
+    }
     for i in unmatched:
-        reason = _unmatched_reason(facts[i], book, remaining)
+        twin = matched_by_content.get(content(i))
+        reason = (
+            f"Duplicate of line {twin} (same date, reference and amount)"
+            if twin is not None
+            else _unmatched_reason(facts[i], book, remaining)
+        )
         results[i] = RowResult(facts[i].line.line_no, "none", None, reason)
     return [results[i] for i in range(len(lines))]

@@ -39,7 +39,6 @@ MIDPOINT, SLOPE = 6.0, 2.5
 
 CAP_AMBIGUOUS = 55  # another hypothesis is within AMBIGUITY_MARGIN points
 CAP_CONFLICT = 55  # the invoice named belongs to one customer, the payer looks like another
-CAP_OTHER_NAME = 59  # first word matches but another word was swapped, and no reference
 CAP_PARTIAL = 75
 CAP_NOT_STRONG = 84  # payer not recognised, or the narration has words the name does not
 CAP_MULTI = 88
@@ -208,7 +207,7 @@ def _hypothesis(
         name_points = payer_points(payer.score)
         payer_text = f"payer matches {name}" if name_points >= 4 else f"payer partly matches {name}"
         if payer.extra_words and not referenced and not quoted:
-            cap = min(cap, CAP_OTHER_NAME if payer.substituted else CAP_NOT_STRONG)
+            cap = min(cap, CAP_NOT_STRONG)
     else:
         name_points = 0.0 if quoted else payer_points(payer.score)
         payer_text = f"payer not recognised as {name}"
@@ -240,7 +239,8 @@ def _hypothesis(
 def hypotheses(facts: LineFacts, book: Book, remaining: Mapping[str, Decimal]) -> list[Hypothesis]:
     """Every explanation of the line that is allowed to become a suggestion.
 
-    A customer's invoices are considered only if the payer is recognised, the customer's email
+    A customer's invoices are considered only if the payer is recognised (and no word of the
+    narration contradicts the name), the customer's email
     quotes this bank reference, or the narration names the invoice or its PO. Combinations of
     2-4 invoices are tried for the first two cases only.
     """
@@ -256,7 +256,12 @@ def hypotheses(facts: LineFacts, book: Book, remaining: Mapping[str, Decimal]) -
             for inv in pool
             if inv.customer_id == customer_id and remaining[inv.invoice_number] > 0
         ]
-        known = facts.payers[customer_id].recognised or customer_id in facts.reference_claims
+        payer = facts.payers[customer_id]
+        # KESTREL LOGISTICS is not Kestrel Foods: sharing the first word is not enough when
+        # another word contradicts the name. Only a named invoice or a quoted reference counts.
+        known = (payer.recognised and not payer.substituted) or (
+            customer_id in facts.reference_claims
+        )
         for inv in group:
             named = (
                 inv.invoice_number in narration.invoice_refs or inv.po_number in narration.po_refs
