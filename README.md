@@ -7,7 +7,7 @@ What's inside:
 - `backend/` FastAPI API, the agent, the matcher, tests
 - `frontend/` React + Vite + TypeScript single-page app
 - `data/` seed files (organization, customers, invoices) and `bank_statement_sample.csv`
-- `docs/` [UNDERSTANDING](docs/UNDERSTANDING.md), [PRD](docs/PRD.md), [DESIGN](docs/DESIGN.md), [DECISIONS](docs/DECISIONS.md)
+- `docs/` [UNDERSTANDING](docs/UNDERSTANDING.md), [PRD](docs/PRD.md), [DESIGN](docs/DESIGN.md), [DECISIONS](docs/DECISIONS.md), [CONCEPTS](docs/CONCEPTS.md) (the Section 9 reading, and where each idea would connect to this app)
 - `explanation.pdf` the written explanation
 
 ## Requirements
@@ -155,7 +155,7 @@ Base URL `http://localhost:8000/api/v1`. Interactive reference: http://localhost
 | POST | `/collections/reminders/preview` | Reminder emails that would be sent, per customer. Sends nothing. |
 | POST | `/collections/reminders/send` | Send reminders to `{customer_ids}`. |
 | POST | `/collections/inbox/check` | Read the inbox now and process new mail. |
-| GET | `/collections/status` | Mail configured, LLM chain, last poll time and error. |
+| GET | `/collections/status` | Mail configured, LLM chain, last poll time and error, and the date the app treats as today. |
 | GET | `/conversations` | Conversation list. |
 | GET | `/conversations/{conversation_id}` | One conversation with its messages. |
 | GET | `/needs-attention` | Review items. Query `status`, default `open`. |

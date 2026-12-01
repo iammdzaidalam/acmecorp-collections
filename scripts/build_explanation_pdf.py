@@ -192,11 +192,11 @@ story = [
     Paragraph("7. What is not done", h2),
     p("The agent was tested live with two Gmail accounts: a balance question and a promise were "
       "answered in the thread, a dispute and a prompt injection were held for a person. A reply "
-      "filed as spam led to reading the spam folder for known customers. Bounces were only "
-      "tested with captured mail. Scheduled reminders, attachments, "
+      "filed as spam led to reading the spam folder for known customers. Scheduled reminders, attachments, "
       "HTML-only mail, currency conversion, overpayments as credit, undoing an approval and "
-      "multi-user roles are not built; the README lists every known limit. I used Claude Code "
-      "as a pair programmer. The decisions and their reasons are in docs/DECISIONS.md."),
+      "multi-user roles are not built; the README lists the rest. I used Claude Code "
+      "as a pair programmer. Decisions are in docs/DECISIONS.md and the Section 9 "
+      "concepts in docs/CONCEPTS.md."),
 ]
 
 doc = SimpleDocTemplate("explanation.pdf", pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
