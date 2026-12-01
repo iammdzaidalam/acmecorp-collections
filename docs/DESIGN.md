@@ -165,7 +165,7 @@ Candidate  = { invoice_number, customer_id, customer_name, invoice_date, due_dat
 
 This follows Figure 3 of the brief. Steps 3, 4, 7, 8 and 9 are code; only step 6 is the LLM.
 
-1. **Poll.** Fetch IMAP messages with UID above `mail_state.last_uid`, without marking them read. One lock serialises the 60-second poller and the **Check inbox now** button. On first run and after Reset, `last_uid` is set to the mailbox's highest UID so old mail is never processed. The spam folder (found by its `\Junk` flag) is read the same way with its own position, and only mail from a customer's exact address is taken from it.
+1. **Poll.** Fetch IMAP messages with UID above `mail_state.last_uid`, without marking them read. One lock serialises the 60-second poller and the **Check inbox now** button. On first run and after Reset, `last_uid` is set to the mailbox's highest UID so old mail is never processed. The spam folder (found by its `\Junk` flag) is read the same way with its own position, and only delivery failures and mail from a customer's exact address are taken from it.
 2. **Dedupe.** Insert into `messages`; a duplicate Message-ID hits the unique index and is skipped.
 3. **Pre-filter.**
    - From the organization's own address → dropped (loop guard).

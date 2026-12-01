@@ -203,7 +203,7 @@ MongoDB must be running (`make up`). The API tests use a separate database, `acm
 
 | Command | What it runs |
 |---|---|
-| `make test` | `cd backend && uv run pytest -q` (207 tests: domain units, agent policy, the 14 golden sample rows, generated statements, API tests), then `cd frontend && npm test` (vitest, money and date formatting) |
+| `make test` | `cd backend && uv run pytest -q` (211 tests: domain units, agent policy, the 14 golden sample rows, generated statements, API tests), then `cd frontend && npm test` (vitest, money and date formatting) |
 | `make lint` | `cd backend && uv run ruff check . && uv run mypy` (strict), then `cd frontend && npm run lint && npm run build` (oxlint, strict `tsc`, production build) |
 
 ## Key decisions
@@ -253,5 +253,5 @@ The full list with reasons is in [docs/DECISIONS.md](docs/DECISIONS.md). The mai
 - The rate limiter, the inbox lock and the reminder lock are in process memory, and the login token key is per process. Run one back-end worker. Behind a reverse proxy the rate limit would see one client address.
 - Reset also clears the audit log.
 - The IMAP poller starts from the newest message on first run and after Reset, so mail that arrived while the app was off is not processed.
-- Gmail may file a customer's reply as spam, especially on a new account. The agent also reads the spam folder, but only takes mail from a customer's exact address. Mail from anyone else that Gmail marks as spam is not seen, so it never reaches Needs attention.
+- Gmail may file a customer's reply as spam, especially on a new account. The agent also reads the spam folder, but only takes delivery failures and mail from a customer's exact address. Mail from anyone else that Gmail marks as spam is not seen, so it never reaches Needs attention. The start-from-newest rule above applies to the spam folder too: a reply already in Spam before the first poll after start-up or Reset is not picked up.
 - Suggestions are recomputed on every read. That is fine for statements of this size and would need caching past about a thousand rows.

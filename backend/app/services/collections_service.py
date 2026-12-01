@@ -628,6 +628,13 @@ async def check_inbox(db: Database, settings: Settings) -> InboxCheckOut:
         return counts
 
 
+def _is_bounce(email: imap.IncomingEmail) -> bool:
+    kind = mail_filter.classify_mail(
+        email.headers, email.from_addr, email.subject, email.content_type
+    )
+    return kind == "bounce"
+
+
 async def _read_folder(
     db: Database, settings: Settings, folder: str, counts: InboxCheckOut
 ) -> None:
@@ -637,6 +644,9 @@ async def _read_folder(
             imap.fetch_new, settings, folder, state.get("uidvalidity"), state.get("last_uid")
         )
     except Exception as exc:  # any IMAP failure is reported, never raised into the poller
+        if folder == imap.JUNK:  # the inbox was already read; its results must stand
+            logger.warning("could not read the spam folder: %s", type(exc).__name__)
+            return
         error = f"{type(exc).__name__}: could not read the inbox"
         await repo.set_mail_state(db, MAILBOX, {"last_poll_at": utc_now(), "last_error": error})
         raise ServiceUnavailable("Could not read the inbox. Check IMAP settings.") from exc
@@ -644,8 +654,9 @@ async def _read_folder(
     emails = fetched.emails
     if folder == imap.JUNK:
         # A new mailbox often files a customer's first reply as spam. Real spam stays unread.
+        # A delivery failure filed as spam still has to stop reminders to a dead address.
         known = {c.contact_email for c in await customers_repo.list_all(db)}
-        emails = tuple(e for e in emails if e.from_addr in known)
+        emails = tuple(e for e in emails if e.from_addr in known or _is_bounce(e))
     counts.fetched += len(emails)
     for email in emails:
         outcome = await process_inbound(db, settings, email)

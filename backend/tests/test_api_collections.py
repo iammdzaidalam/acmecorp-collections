@@ -335,6 +335,44 @@ def test_spam_folder_is_read_for_known_customers_only(client: TestClient) -> Non
     assert len(open_items(client)) == before  # and it raises no "unknown sender" item
 
 
+def test_bounce_in_spam_is_still_handled(client: TestClient) -> None:
+    bounce = IncomingEmail(
+        uid=next(_uid),
+        message_id="<junk-bounce@test>",
+        in_reply_to=None,
+        references=(),
+        from_addr="mailer-daemon@googlemail.com",
+        to_addr=ORG,
+        subject="Delivery Status Notification (Failure)",
+        body_text="Address not found.",
+        content_type="multipart/report; report-type=delivery-status",
+        headers={},
+        received_at=datetime.now(UTC),
+    )
+
+    def fake_fetch(_: Settings, folder: str, __: object, ___: object) -> imap.FetchResult:
+        emails = (bounce,) if folder == imap.JUNK else ()
+        return imap.FetchResult(1, bounce.uid, emails)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(imap, "fetch_new", fake_fetch)
+        result = client.post(f"{API}/collections/inbox/check").json()
+    assert result["fetched"] == 1 and result["needs_attention"] == 1
+
+
+def test_spam_folder_failure_does_not_fail_the_inbox_check(client: TestClient) -> None:
+    def fake_fetch(_: Settings, folder: str, __: object, ___: object) -> imap.FetchResult:
+        if folder == imap.JUNK:
+            raise OSError("no such folder")
+        return imap.FetchResult(1, 0, ())
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(imap, "fetch_new", fake_fetch)
+        response = client.post(f"{API}/collections/inbox/check")
+    assert response.status_code == 200
+    assert client.get(f"{API}/collections/status").json()["last_error"] is None
+
+
 def test_edited_draft_cannot_name_another_customer_informally(client: TestClient) -> None:
     receive_settings = client.app.dependency_overrides[get_settings]()  # type: ignore[attr-defined]
     receive(client, receive_settings, "We dispute INV-1005, it is wrong.")
