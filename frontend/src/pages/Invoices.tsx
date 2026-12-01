@@ -193,7 +193,10 @@ export default function Invoices() {
                     <Td className="whitespace-nowrap">{formatDate(invoice.due_date)}</Td>
                     <Td num>{money(invoice.total)}</Td>
                     <Td num>{money(invoice.amount_paid)}</Td>
-                    <Td num className="font-medium">{money(invoice.balance_due)}</Td>
+                    <Td num className="font-medium">
+                      {/* A draft has not been sent, so nothing is owed on it yet. */}
+                      {invoice.status === 'draft' ? <span className="text-zinc-300">—</span> : money(invoice.balance_due)}
+                    </Td>
                     <Td>
                       <StatusBadge invoice={invoice} />
                     </Td>

@@ -236,6 +236,13 @@ def test_unmatched_reasons_say_what_happened(
     assert rows[1].reason == "Duplicate of line 1 (same date, reference and amount)"
     assert "INV-1002 is named but is already matched to another line" in rows[2].reason
 
+    draft = _trap("NEFT CR-KESTREL FOODS INV-1006", "147500", "2026-11-15")
+    (row,) = match_statement([draft], invoices, customers)
+    assert row.suggestion is None and "INV-1006 is named but is a draft" in row.reason
+    paid = _trap("RTGS CR-QUILLON TECH PVT LTD INV-1009", "206500", "2026-11-15")
+    (row,) = match_statement([paid], invoices, customers)
+    assert row.suggestion is None and "INV-1009 is named but is already paid" in row.reason
+
     # every invoice with that exact balance is named, not just the first
     (row,) = match_statement([_trap("IMPS/K FOODS", "59000", "2026-11-15")], invoices, customers)
     assert row.suggestion is None

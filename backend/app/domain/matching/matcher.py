@@ -58,7 +58,9 @@ def _matched_reason(outcome: Outcome) -> str:
     return text
 
 
-def _unmatched_reason(facts: LineFacts, book: Book, remaining: dict[str, Decimal]) -> str:
+def _unmatched_reason(
+    facts: LineFacts, book: Book, remaining: dict[str, Decimal], everything: dict[str, Invoice]
+) -> str:
     line, narration = facts.line, facts.narration
     money = format_money(line.amount, line.currency)
     pool = [inv for inv in candidates(line, book) if remaining[inv.invoice_number] > 0]
@@ -66,12 +68,16 @@ def _unmatched_reason(facts: LineFacts, book: Book, remaining: dict[str, Decimal
     for number in narration.invoice_refs:
         inv = next((i for i in pool if i.invoice_number == number), None)
         if inv is None:
-            taken = any(i.invoice_number == number for i in candidates(line, book))
-            notes.append(
-                f"{number} is named but is already matched to another line of this statement"
-                if taken
-                else f"{number} is named but is not an open invoice for this date and currency"
-            )
+            named = everything.get(number)
+            if any(i.invoice_number == number for i in candidates(line, book)):
+                why = "is already matched to another line of this statement"
+            elif named is not None and named.status == "draft":
+                why = "is a draft and is not owed"
+            elif named is not None and named.status == "paid":
+                why = "is already paid"
+            else:
+                why = "is not an open invoice for this date and currency"
+            notes.append(f"{number} is named but {why}")
         elif line.amount > remaining[number]:
             balance = format_money(remaining[number], line.currency)
             notes.append(f"{number} is named but {money} is more than its balance of {balance}")
@@ -142,6 +148,7 @@ def match_statement(
         customers={c.customer_id: c for c in customers},
         claims=tuple(sorted(claims, key=lambda c: (c.received_at, c.conversation_id))),
     )
+    everything = {inv.invoice_number: inv for inv in invoices}
     index = PayerIndex(customers)
     remaining = {inv.invoice_number: inv.balance_due for inv in book.invoices}
     version = dict.fromkeys(book.customers, 0)
@@ -212,7 +219,7 @@ def match_statement(
         reason = (
             f"Duplicate of line {twin} (same date, reference and amount)"
             if twin is not None
-            else _unmatched_reason(facts[i], book, remaining)
+            else _unmatched_reason(facts[i], book, remaining, everything)
         )
         results[i] = RowResult(facts[i].line.line_no, "none", None, reason)
     return [results[i] for i in range(len(lines))]
