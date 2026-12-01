@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom'
-import { clearToken, getToken } from '../api/client'
+import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom'
+import { clearToken, getCollectionsStatus, getOrganization, getToken, listNeedsAttention } from '../api/client'
+import { formatDate } from '../lib/format'
+import { Badge } from './Badge'
 import { queryClient } from '../lib/query'
 import { Button } from './Button'
 import { ResetDialog } from './ResetDialog'
@@ -17,8 +20,18 @@ const NAV = [
 export function Layout() {
   const navigate = useNavigate()
   const [resetOpen, setResetOpen] = useState(false)
+  const signedIn = Boolean(getToken())
+  // Same query keys as the pages, so the header shares their cache and their invalidation.
+  const organization = useQuery({ queryKey: ['organization'], queryFn: getOrganization, enabled: signedIn })
+  const status = useQuery({ queryKey: ['collections-status'], queryFn: getCollectionsStatus, enabled: signedIn })
+  const attention = useQuery({
+    queryKey: ['needs-attention'],
+    queryFn: listNeedsAttention,
+    enabled: signedIn,
+    refetchInterval: 30_000, // the poller can add items while no page is asking
+  })
 
-  if (!getToken()) return <Navigate to="/login" replace />
+  if (!signedIn) return <Navigate to="/login" replace />
 
   function signOut() {
     clearToken()
@@ -29,8 +42,22 @@ export function Layout() {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-10 flex h-12 items-center justify-between border-b border-zinc-200 bg-white px-4">
-        <span className="font-semibold tracking-tight">AcmeCorp Accounts</span>
+        <span className="font-semibold tracking-tight">{organization.data?.name ?? 'AcmeCorp'} Accounts</span>
         <div className="flex items-center gap-2">
+          {status.data && (
+            <span className="mr-2 hidden text-zinc-500 sm:inline" title="The date the app uses for overdue and reminders">
+              Today <span className="font-medium text-zinc-900 tabular-nums">{formatDate(status.data.today)}</span>
+            </span>
+          )}
+          {attention.data && (
+            <Link
+              to="/collections?tab=attention"
+              className="mr-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+            >
+              Needs attention
+              <Badge tone={attention.data.length > 0 ? 'amber' : 'grey'}>{attention.data.length}</Badge>
+            </Link>
+          )}
           <Button size="sm" onClick={() => setResetOpen(true)}>
             Reset demo data
           </Button>

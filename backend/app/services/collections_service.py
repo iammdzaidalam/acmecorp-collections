@@ -683,6 +683,7 @@ async def get_status(db: Database, settings: Settings) -> CollectionsStatusOut:
         poll_seconds=settings.imap_poll_seconds,
         last_poll_at=state.get("last_poll_at"),
         last_error=state.get("last_error"),
+        today=settings.today(),
     )
 
 

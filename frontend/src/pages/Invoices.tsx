@@ -1,13 +1,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Fragment, useState, type ReactNode } from 'react'
-import { listCustomers, listInvoices } from '../api/client'
+import { Link } from 'react-router-dom'
+import { listCustomers, listInvoices, listNeedsAttention } from '../api/client'
 import type { Invoice, InvoiceFilters, InvoiceStatus } from '../api/types'
 import { Badge } from '../components/Badge'
 import { EmptyState, ErrorState, Loading } from '../components/Feedback'
 import { PageHeader } from '../components/PageHeader'
-import { inputClass, labelClass } from '../components/styles'
+import { cardClass, inputClass, labelClass } from '../components/styles'
 import { Table, Td, Th } from '../components/Table'
-import { formatDate, formatDateTime, formatMoney } from '../lib/format'
+import { formatDate, formatDateTime, formatMoney, fromMinor, toMinor } from '../lib/format'
 
 const COLUMNS = 9
 
@@ -19,7 +20,7 @@ function StatusBadge({ invoice }: { invoice: Invoice }) {
       </Badge>
     )
   if (invoice.status === 'paid') return <Badge tone="green">Paid</Badge>
-  if (invoice.status === 'sent') return <Badge tone="blue">Sent</Badge>
+  if (invoice.status === 'sent') return <Badge tone="blue">Due</Badge>
   return <Badge>Draft</Badge>
 }
 
@@ -76,6 +77,54 @@ function InvoiceDetail({ invoice }: { invoice: Invoice }) {
           </div>
         ))}
       </dl>
+    </div>
+  )
+}
+
+/** Balances added up per currency, formatted. Currencies are never converted or mixed. */
+function balances(invoices: Invoice[]): string[] {
+  const minor = new Map<string, number>()
+  for (const invoice of invoices)
+    minor.set(invoice.currency, (minor.get(invoice.currency) ?? 0) + toMinor(invoice.balance_due))
+  return [...minor].map(([currency, total]) => formatMoney(fromMinor(total), currency))
+}
+
+function Stat({ label, amounts, note }: { label: string; amounts: string[]; note: ReactNode }) {
+  return (
+    <div className={`${cardClass} px-4 py-3`}>
+      <p className="text-xs font-medium text-zinc-500">{label}</p>
+      <p className="mt-1 text-lg font-semibold tracking-tight tabular-nums">{amounts[0] ?? '—'}</p>
+      {amounts.length > 1 && <p className="text-xs text-zinc-600 tabular-nums">{amounts.slice(1).join(' · ')}</p>}
+      <p className="mt-1 text-xs text-zinc-500">{note}</p>
+    </div>
+  )
+}
+
+/** Totals over all invoices, whatever the filters below show. Sums only; the rules are the API's. */
+function Summary() {
+  const all = useQuery({ queryKey: ['invoices', {}], queryFn: () => listInvoices() })
+  const attention = useQuery({ queryKey: ['needs-attention'], queryFn: listNeedsAttention })
+  if (!all.data) return null
+  const open = all.data.filter((invoice) => invoice.status === 'sent' && Number(invoice.balance_due) > 0)
+  const overdue = all.data.filter((invoice) => invoice.is_overdue)
+  const waiting = attention.data?.length
+  return (
+    <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <Stat label="Outstanding" amounts={balances(open)} note={`${open.length} sent invoices with a balance`} />
+      <Stat label="Overdue" amounts={balances(overdue)} note={`${overdue.length} invoices past their due date`} />
+      <div className={`${cardClass} px-4 py-3`}>
+        <p className="text-xs font-medium text-zinc-500">Needs attention</p>
+        <p className="mt-1 text-lg font-semibold tracking-tight tabular-nums">{waiting ?? '—'}</p>
+        <p className="mt-1 text-xs text-zinc-500">
+          {waiting === 0 ? (
+            'No customer email is waiting for a person'
+          ) : (
+            <Link to="/collections?tab=attention" className="text-teal-700 hover:underline">
+              Review customer emails
+            </Link>
+          )}
+        </p>
+      </div>
     </div>
   )
 }
@@ -173,6 +222,7 @@ export default function Invoices() {
   return (
     <>
       <PageHeader title="Invoices" description="Overdue means sent, a balance above zero, and the due date has passed." />
+      <Summary />
       <div className="mb-4 flex flex-wrap items-end gap-4">
         <div>
           <label htmlFor="filter-customer" className={labelClass}>

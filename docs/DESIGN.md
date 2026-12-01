@@ -112,7 +112,7 @@ Invoice  = { invoice_number, customer_id, customer_name, po_number|null, invoice
 | `POST /collections/reminders/preview` | — | `{customers: ReminderPreview[]}` |
 | `POST /collections/reminders/send` | `{customer_ids: string[]}` | `{sent: [{customer_id, conversation_id}], skipped: [{customer_id, reason}]}` |
 | `POST /collections/inbox/check` | — | `{fetched, auto_replied, needs_attention, ignored}` |
-| `GET /collections/status` | — | `{mail_configured, llm_provider, poll_seconds, last_poll_at|null, last_error|null}` |
+| `GET /collections/status` | — | `{mail_configured, llm_provider, poll_seconds, last_poll_at|null, last_error|null, today}` |
 | `GET /conversations` | — | `ConversationSummary[]` |
 | `GET /conversations/{id}` | — | `ConversationSummary & {messages: Message[]}` |
 | `GET /needs-attention` | query: `status?` (default `open`) | `ReviewItem[]` |

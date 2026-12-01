@@ -67,6 +67,7 @@ class CollectionsStatusOut(ResponseModel):
     poll_seconds: int
     last_poll_at: datetime | None
     last_error: str | None
+    today: date  # the date the app works with: APP_TODAY, or the real date in Asia/Kolkata
 
 
 class MessageOut(ResponseModel):

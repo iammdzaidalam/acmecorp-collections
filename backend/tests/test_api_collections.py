@@ -1,7 +1,7 @@
 """The collections agent end to end: real app and database, fake LLM, SMTP captured in memory."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from itertools import count
 from typing import Any
 
@@ -370,7 +370,9 @@ def test_spam_folder_failure_does_not_fail_the_inbox_check(client: TestClient) -
         patch.setattr(imap, "fetch_new", fake_fetch)
         response = client.post(f"{API}/collections/inbox/check")
     assert response.status_code == 200
-    assert client.get(f"{API}/collections/status").json()["last_error"] is None
+    status = client.get(f"{API}/collections/status").json()
+    assert status["last_error"] is None
+    assert date.fromisoformat(status["today"])
 
 
 def test_edited_draft_cannot_name_another_customer_informally(client: TestClient) -> None:

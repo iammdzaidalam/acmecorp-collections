@@ -122,6 +122,7 @@ export interface CollectionsStatus {
   poll_seconds: number
   last_poll_at: IsoDateTime | null
   last_error: string | null
+  today: IsoDate
 }
 
 export interface ConversationSummary {
