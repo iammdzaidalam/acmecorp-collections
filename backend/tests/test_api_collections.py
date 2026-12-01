@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
-from app.integrations.email import smtp
+from app.integrations.email import imap, smtp
 from app.integrations.email.imap import IncomingEmail
 from app.services import collections_service
 
@@ -21,7 +21,16 @@ _uid = count(1)
 
 @pytest.fixture(scope="module")
 def settings() -> Settings:
-    return get_settings().model_copy(update={"org_email": ORG, "smtp_user": ORG, "imap_user": ORG})
+    # Independent of whatever the developer's own .env restricts or configures.
+    return get_settings().model_copy(
+        update={
+            "org_email": ORG,
+            "smtp_user": ORG,
+            "imap_user": ORG,
+            "outbound_allowlist": "",
+            "llm_providers": "fake",
+        }
+    )
 
 
 @pytest.fixture(scope="module")
@@ -293,3 +302,44 @@ def test_override_and_dismiss(client: TestClient, outbox: list[smtp.OutgoingEmai
     other = next(i for i in open_items(client) if i["reason"] == "Unknown sender")
     dismissed = client.post(f"{API}/needs-attention/{other['id']}/dismiss")
     assert dismissed.json()["status"] == "dismissed"
+
+
+def test_spam_folder_is_read_for_known_customers_only(client: TestClient) -> None:
+    def junk_mail(sender: str) -> IncomingEmail:
+        n = next(_uid)
+        return IncomingEmail(
+            uid=n,
+            message_id=f"<junk-{n}@test>",
+            in_reply_to=None,
+            references=(),
+            from_addr=sender,
+            to_addr=ORG,
+            subject="Re: Overdue invoices",
+            body_text="Thanks, received.",
+            content_type="text/plain",
+            headers={},
+            received_at=datetime.now(UTC),
+        )
+
+    def fake_fetch(_: Settings, folder: str, __: object, ___: object) -> imap.FetchResult:
+        if folder != imap.JUNK:
+            return imap.FetchResult(1, 0, ())
+        emails = (junk_mail("winner@lottery.example"), junk_mail(KESTREL))
+        return imap.FetchResult(1, emails[-1].uid, emails)
+
+    before = len(open_items(client))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(imap, "fetch_new", fake_fetch)
+        result = client.post(f"{API}/collections/inbox/check").json()
+    assert result["fetched"] == 1  # the customer's mail; the stranger's spam is never opened
+    assert len(open_items(client)) == before  # and it raises no "unknown sender" item
+
+
+def test_edited_draft_cannot_name_another_customer_informally(client: TestClient) -> None:
+    receive_settings = client.app.dependency_overrides[get_settings]()  # type: ignore[attr-defined]
+    receive(client, receive_settings, "We dispute INV-1005, it is wrong.")
+    item = open_items(client)[-1]
+    draft = "Dear Arjun,\n\nWe handled this the same way for Brightline Logistics.\n\nRegards"
+    response = client.post(f"{API}/needs-attention/{item['id']}/send", json={"draft_text": draft})
+    assert response.status_code == 422
+    assert any("Brightline Logistics" in e for e in response.json()["validation_errors"])

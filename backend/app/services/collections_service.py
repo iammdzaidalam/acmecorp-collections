@@ -20,6 +20,7 @@ from app.domain.agent.prompts import SYSTEM_PROMPT, build_user_prompt
 from app.domain.agent.routing import REASON_LABELS, decide
 from app.domain.agent.validator import validate_draft
 from app.domain.dates import utc_now
+from app.domain.matching.narration import LEGAL
 from app.domain.matching.types import PaymentClaim
 from app.domain.models import PLACEHOLDER_EMAIL_DOMAIN, Customer, Invoice, Organization
 from app.integrations import llm
@@ -67,8 +68,16 @@ def _forbidden_terms(customers: Sequence[Customer], current: Customer | None) ->
     terms: list[str] = []
     for other in customers:
         if current is None or other.customer_id != current.customer_id:
-            terms += [other.name, other.contact_email]
+            terms += [other.name, _short_name(other.name), other.contact_email]
     return terms
+
+
+def _short_name(name: str) -> str:
+    """'Brightline Logistics Pvt Ltd' -> 'Brightline Logistics', as people write it."""
+    words = name.split()
+    while len(words) > 1 and words[-1].upper().strip(".") in LEGAL:
+        words.pop()
+    return " ".join(words)
 
 
 def _may_email(settings: Settings, address: str) -> str | None:
@@ -613,33 +622,46 @@ async def check_inbox(db: Database, settings: Settings) -> InboxCheckOut:
     if not settings.mail_configured:
         raise ServiceUnavailable("Email is not configured. Set the SMTP and IMAP values in .env.")
     async with _inbox_lock:
-        state = await repo.get_mail_state(db, MAILBOX)
-        try:
-            fetched = await asyncio.to_thread(
-                imap.fetch_new, settings, state.get("uidvalidity"), state.get("last_uid")
-            )
-        except Exception as exc:  # any IMAP failure is reported, never raised into the poller
-            error = f"{type(exc).__name__}: could not read the inbox"
-            await repo.set_mail_state(db, MAILBOX, {"last_poll_at": utc_now(), "last_error": error})
-            raise ServiceUnavailable("Could not read the inbox. Check IMAP settings.") from exc
-
-        counts = InboxCheckOut(fetched=len(fetched.emails))
-        for email in fetched.emails:
-            outcome = await process_inbound(db, settings, email)
-            setattr(counts, outcome, getattr(counts, outcome) + 1)
-            # Saved per message, so a crash never re-reads mail that was already handled.
-            await repo.set_mail_state(db, MAILBOX, {"last_uid": email.uid})
-        await repo.set_mail_state(
-            db,
-            MAILBOX,
-            {
-                "uidvalidity": fetched.uidvalidity,
-                "last_uid": fetched.last_uid,
-                "last_poll_at": utc_now(),
-                "last_error": None,
-            },
-        )
+        counts = InboxCheckOut()
+        for folder in (MAILBOX, imap.JUNK):
+            await _read_folder(db, settings, folder, counts)
         return counts
+
+
+async def _read_folder(
+    db: Database, settings: Settings, folder: str, counts: InboxCheckOut
+) -> None:
+    state = await repo.get_mail_state(db, folder)
+    try:
+        fetched = await asyncio.to_thread(
+            imap.fetch_new, settings, folder, state.get("uidvalidity"), state.get("last_uid")
+        )
+    except Exception as exc:  # any IMAP failure is reported, never raised into the poller
+        error = f"{type(exc).__name__}: could not read the inbox"
+        await repo.set_mail_state(db, MAILBOX, {"last_poll_at": utc_now(), "last_error": error})
+        raise ServiceUnavailable("Could not read the inbox. Check IMAP settings.") from exc
+
+    emails = fetched.emails
+    if folder == imap.JUNK:
+        # A new mailbox often files a customer's first reply as spam. Real spam stays unread.
+        known = {c.contact_email for c in await customers_repo.list_all(db)}
+        emails = tuple(e for e in emails if e.from_addr in known)
+    counts.fetched += len(emails)
+    for email in emails:
+        outcome = await process_inbound(db, settings, email)
+        setattr(counts, outcome, getattr(counts, outcome) + 1)
+        # Saved per message, so a crash never re-reads mail that was already handled.
+        await repo.set_mail_state(db, folder, {"last_uid": email.uid})
+    await repo.set_mail_state(
+        db,
+        folder,
+        {
+            "uidvalidity": fetched.uidvalidity,
+            "last_uid": fetched.last_uid,
+            "last_poll_at": utc_now(),
+            "last_error": None,
+        },
+    )
 
 
 async def get_status(db: Database, settings: Settings) -> CollectionsStatusOut:

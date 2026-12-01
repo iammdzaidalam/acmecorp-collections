@@ -9,6 +9,8 @@ from imap_tools import AND, MailBox, MailMessage
 from app.core.config import Settings
 
 MAX_BODY_CHARS = 20_000
+INBOX = "INBOX"
+JUNK = "\\Junk"  # the special-use flag; the folder's name varies by provider and language
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,16 +64,25 @@ def _to_incoming(message: MailMessage) -> IncomingEmail:
     )
 
 
-def fetch_new(settings: Settings, uidvalidity: int | None, last_uid: int | None) -> FetchResult:
-    """Messages with a UID above last_uid. Blocking: call through asyncio.to_thread.
+def fetch_new(
+    settings: Settings, folder: str, uidvalidity: int | None, last_uid: int | None
+) -> FetchResult:
+    """Messages in `folder` (INBOX or JUNK) with a UID above last_uid.
 
-    With no saved position, or after the server renumbered the mailbox (UIDVALIDITY changed),
-    nothing is returned and the position jumps to the newest message: old mail is never processed.
+    Blocking: call through asyncio.to_thread. With no saved position, or after the server
+    renumbered the mailbox (UIDVALIDITY changed), nothing is returned and the position jumps to
+    the newest message: old mail is never processed.
     """
     with MailBox(settings.imap_host, settings.imap_port).login(
-        settings.imap_user, settings.imap_password.get_secret_value(), "INBOX"
+        settings.imap_user, settings.imap_password.get_secret_value(), INBOX
     ) as mailbox:
-        status = mailbox.folder.status("INBOX", ["UIDVALIDITY", "UIDNEXT"])
+        if folder == JUNK:
+            junk = next((f.name for f in mailbox.folder.list() if JUNK in f.flags), None)
+            if junk is None:  # this server has no spam folder
+                return FetchResult(uidvalidity or 0, last_uid or 0, ())
+            folder = junk
+            mailbox.folder.set(folder)
+        status = mailbox.folder.status(folder, ["UIDVALIDITY", "UIDNEXT"])
         current_validity = int(status["UIDVALIDITY"])
         newest_uid = int(status["UIDNEXT"]) - 1
         if last_uid is None or uidvalidity != current_validity:
