@@ -29,6 +29,8 @@ P_PO_REF = 7.0
 P_OTHER_REF = -3.0
 P_EXACT = 5.0
 P_EXACT_UNIQUE = 1.5
+P_OVERPAID = 4.0  # a hair above the balance: almost as good as exact, never strong
+OVERPAID_TOLERANCE = Decimal("0.001")  # of the balance: Rs 59 on Rs 59,000
 P_TDS = 4.0
 P_MULTI = 4.0
 P_MULTI_PER_EXTRA = -0.5
@@ -40,6 +42,8 @@ MIDPOINT, SLOPE = 6.0, 2.5
 CAP_AMBIGUOUS = 55  # another hypothesis is within AMBIGUITY_MARGIN points
 CAP_CONFLICT = 55  # the invoice named belongs to one customer, the payer looks like another
 CAP_PARTIAL = 75
+CAP_OTHER_NAME = 75  # the invoice is named, but a word of the payer contradicts the customer
+CAP_OVERPAID = 75
 CAP_NOT_STRONG = 84  # payer not recognised, or the narration has words the name does not
 CAP_MULTI = 88
 AMBIGUITY_MARGIN = 1.5
@@ -123,6 +127,13 @@ def _single(
         text = f"exact amount {format_money(amount, cur)}"
         return "full", P_EXACT, text, Allocation(number, amount, balance, ZERO, None)
     shortfall = balance - amount
+    if ZERO < -shortfall <= balance * OVERPAID_TOLERANCE:
+        # Without this the line would fall through to a part payment of a larger invoice.
+        text = (
+            f"{format_money(-shortfall, cur)} more than the balance of "
+            f"{format_money(balance, cur)}; the excess stays unallocated"
+        )
+        return "full", P_OVERPAID, text, Allocation(number, balance, balance, ZERO, None)
     if shortfall < 0:
         return None
     if customer.is_in_india and shortfall > 0:
@@ -185,6 +196,8 @@ def _hypothesis(
     ref_points, ref_text = _reference_points(invoices, facts.narration)
     referenced = ref_points > 0
     cap = {"partial": CAP_PARTIAL, "multi": CAP_MULTI}.get(kind, 99)
+    if sum((a.amount for a in allocations), ZERO) < facts.line.amount:
+        cap = min(cap, CAP_OVERPAID)
 
     numbers = {inv.invoice_number for inv in invoices}
     claim = facts.reference_claims.get(customer.customer_id)
@@ -208,6 +221,9 @@ def _hypothesis(
         payer_text = f"payer matches {name}" if name_points >= 4 else f"payer partly matches {name}"
         if payer.extra_words and not referenced and not quoted:
             cap = min(cap, CAP_NOT_STRONG)
+        if payer.substituted and not quoted:  # here only because the invoice or PO is named
+            cap = min(cap, CAP_OTHER_NAME)
+            payer_text = f"but the payer name differs from {name}"
     else:
         name_points = 0.0 if quoted else payer_points(payer.score)
         payer_text = f"payer not recognised as {name}"
@@ -275,7 +291,7 @@ def hypotheses(facts: LineFacts, book: Book, remaining: Mapping[str, Decimal]) -
                 continue
             kind, points, text, allocation = relation
             unique = not any(o is not inv and o.balance_due == line.amount for o in pool)
-            if kind == "full" and unique:
+            if kind == "full" and allocation.amount == line.amount and unique:
                 points += P_EXACT_UNIQUE
             found.append(
                 _hypothesis(facts, book, customer, kind, (inv,), (allocation,), points, text)

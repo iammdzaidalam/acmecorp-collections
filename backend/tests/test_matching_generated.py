@@ -243,6 +243,12 @@ def test_unmatched_reasons_say_what_happened(
     (row,) = match_statement([paid], invoices, customers)
     assert row.suggestion is None and "INV-1009 is named but is already paid" in row.reason
 
+    # a look-alike payer that names the invoice is suggested, but a person should look twice
+    named = _trap("NEFT CR-KESTREL LOGISTICS INV-1005", "59000", "2026-11-15")
+    (row,) = match_statement([named], invoices, customers)
+    assert row.suggestion is not None and 60 <= row.suggestion.score <= 75
+    assert "payer name differs from Kestrel Foods" in row.reason
+
     # every invoice with that exact balance is named, not just the first
     (row,) = match_statement([_trap("IMPS/K FOODS", "59000", "2026-11-15")], invoices, customers)
     assert row.suggestion is None
@@ -264,3 +270,22 @@ def test_trap_is_never_strong(
 ) -> None:
     (row,) = match_statement([line], invoices, customers)
     assert row.suggestion is None or row.suggestion.score < 85, row.reason
+
+
+def test_small_overpayment_goes_to_the_invoice_it_nearly_equals(
+    invoices: list[Invoice], customers: list[Customer]
+) -> None:
+    # Redwood has INV-1016 at 59,000.00 and INV-1017 at 88,500.00.
+    line = _trap("NEFT CR-REDWOOD CLINIC", "59000.50", "2026-11-02")
+    (row,) = match_statement([line], invoices, customers)
+    assert row.suggestion is not None, row.reason
+    (allocation,) = row.suggestion.allocations
+    assert (allocation.invoice_number, allocation.amount) == ("INV-1016", Decimal("59000.00"))
+    assert 60 <= row.suggestion.score <= 75  # likely, never strong
+    assert "₹0.50 more than the balance" in row.reason
+
+    # well above any one balance is still not a part payment of something else
+    far = _trap("NEFT CR-REDWOOD CLINIC", "59500", "2026-11-02")
+    (row,) = match_statement([far], invoices, customers)
+    if row.suggestion is not None:
+        assert row.suggestion.allocations[0].invoice_number != "INV-1016"
